@@ -1,0 +1,141 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ItemType {
+  FILE
+  FOLDER
+}
+
+model User {
+  id            String      @id @default(cuid())
+  email         String      @unique
+  name          String?
+  passwordHash  String
+  image         String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  items         Item[]      @relation("UserItems")
+  tags          Tag[]       @relation("UserTags")
+  fileTypes     FileType[]  @relation("UserFileTypes")
+}
+
+model Item {
+  id            String      @id @default(cuid())
+  user          User        @relation("UserItems", fields: [userId], references: [id])
+  userId        String
+  type          ItemType
+  name          String
+  parentId      String?
+  parent        Item?       @relation("ParentChildren", fields: [parentId], references: [id])
+  children      Item[]      @relation("ParentChildren")
+
+  // For FILE items → linked to FileType
+  fileTypeId    String?
+  fileType      FileType?   @relation(fields: [fileTypeId], references: [id])
+
+  // For FOLDER items → custom icon
+  folderIconUrl String?     
+  folderIconKey String?
+
+  sizeBytes     BigInt?     @default(0)
+  thumbnailKey  String?
+
+  // Many-to-many relation with Tag
+  tags          Tag[]       @relation("ItemTags")
+
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  modifiedAt    DateTime?
+  deletedAt     DateTime?
+
+  childCount    Int         @default(0)
+
+  // Batch support
+  batchGroupId  String?     // If created via batch, group them together
+  batchIndex    Int?        // Sequence number within the batch
+
+  @@index([userId])
+  @@index([parentId])
+  @@index([batchGroupId])
+}
+
+model FolderIcon {
+  id   String @id @default(cuid())
+  name String @unique
+  url  String
+}
+
+
+model Tag {
+  id        String   @id @default(cuid())
+  name      String
+  color     String?     // HEX or Tailwind color
+  pinned    Boolean  @default(false)
+  order     Int      @default(0)
+  iconUrl   String?
+  iconKey   String?
+  items     Item[]   @relation("ItemTags")
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], name: "UserTags")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model FileType {
+  id          String    @id @default(cuid())
+  extension   String
+  iconUrl     String
+  iconKey     String?
+  mimeType    String?
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], name: "UserFileTypes")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  items       Item[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@id([identifier, token])
+}
