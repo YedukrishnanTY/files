@@ -18,11 +18,18 @@ export interface FileItem {
   fileType?: { id: string; name: string; extension: string };
 }
 
+type FileItemDetails = {
+  id: string | null;
+  name: string;
+};
 
 
 // Context shape
 interface FileSystemContextProps {
   items: FileItem[];
+  parentItems: FileItem[];
+  pathHistory: FileItemDetails[][];
+  setPathHistory: React.Dispatch<React.SetStateAction<FileItemDetails[][]>>;
   currentFolder: string | null;
   getChildren: (parentId: string | null) => FileItem[];
   navigateTo: (id: string | null) => void;
@@ -39,6 +46,8 @@ const FileSystemContext = createContext<FileSystemContextProps | undefined>(unde
 
 export function FileSystemProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<FileItem[]>([]);
+  const [parentItems, setParentItems] = useState<FileItem[]>([]);
+  const [pathHistory, setPathHistory] = useState<FileItemDetails[][]>([]);
   const { currentFolder, navigateTo: navNavigateTo, refreshKey, refresh: navRefresh } = useNavigation();
 
   // Fetch items from API
@@ -50,6 +59,7 @@ export function FileSystemProvider({ children }: { children: ReactNode }) {
       });
       if (response.ok) {
         const data = await response.json();
+        setParentItems(prev => [...prev, ...data]);
         return data;
       }
       return [];
@@ -58,15 +68,6 @@ export function FileSystemProvider({ children }: { children: ReactNode }) {
       return [];
     }
   };
-
-  // Load items when currentFolder changes
-  useEffect(() => {
-    const loadItems = async () => {
-      const data = await fetchItems(currentFolder);
-      setItems(data);
-    };
-    loadItems();
-  }, [currentFolder]);
 
   // Refresh items when refreshKey changes
   useEffect(() => {
@@ -81,6 +82,28 @@ export function FileSystemProvider({ children }: { children: ReactNode }) {
   const getChildren = (parentId: string | null) => {
     return items.filter((item) => item.parentId === parentId);
   };
+
+  const calculatePath = (folderId: string | null): FileItemDetails[] => {
+    if (!folderId) return [];
+    const path: FileItemDetails[] = [];
+    let current = parentItems.find((i) => i.id === folderId);
+    while (current) {
+      path.unshift({ id: current.id, name: current.name });
+      current = parentItems.find((i) => i.id === current?.parentId);
+    }
+    return path;
+  };
+
+  useEffect(() => {
+    const newPath = calculatePath(currentFolder);
+    setPathHistory(prevHistory => {
+      const lastPath = prevHistory[prevHistory.length - 1];
+      if (lastPath && lastPath[lastPath.length - 1]?.id === newPath[newPath.length - 1]?.id) {
+        return prevHistory;
+      }
+      return [...prevHistory, newPath];
+    });
+  }, [currentFolder, parentItems]);
 
   // Use navigation context's navigateTo
   const navigateTo = navNavigateTo;
@@ -129,14 +152,11 @@ export function FileSystemProvider({ children }: { children: ReactNode }) {
 
       const newFolder = await response.json();
       console.log('Created folder:', newFolder);
-      
       // Refresh items to include the new folder
       const updatedItems = await fetchItems(currentFolder);
       setItems(updatedItems);
-      
       // Trigger navigation refresh to ensure UI updates
       navRefresh();
-      
       return newFolder;
     } catch (error) {
       console.error('Failed to create folder:', error);
@@ -151,13 +171,15 @@ export function FileSystemProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <FileSystemContext.Provider value={{ 
-      items, 
-      currentFolder, 
-      getChildren, 
-      navigateTo, 
+    <FileSystemContext.Provider value={{
+      items,
+      currentFolder,
+      getChildren,
+      navigateTo,
       createFolder,
-      refreshItems 
+      refreshItems, parentItems,
+      pathHistory,
+      setPathHistory,
     }}>
       {children}
     </FileSystemContext.Provider>

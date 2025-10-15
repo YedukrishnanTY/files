@@ -58,7 +58,7 @@ export function TabsProvider({ children }: { children: ReactNode }) {
       });
       return changed ? updated : prev;
     });
-  }, [items, tabs]);
+  }, [ tabs]);
 
   // Sync active tab's folderId with currentFolder from NavigationContext
   useEffect(() => {

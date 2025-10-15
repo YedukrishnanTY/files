@@ -15,24 +15,13 @@ interface BreadcrumbsProps {
   folderId?: string | null;
 }
 
+
 export default function Breadcrumbs({ folderId }: BreadcrumbsProps) {
   const { currentFolder, navigateTo } = useNavigation();
   const { activeTab, setTabFolder } = useTabs();
-  const { items } = useFileSystem();
+  const { pathHistory } = useFileSystem();
 
-  // Build path chain
-  const getPath = (folderId: string | null) => {
-    if (!folderId) return [];
-    const path: { id: string | null; name: string }[] = [];
-    let current = items.find((i) => i.id === folderId);
-    while (current) {
-      path.unshift({ id: current.id, name: current.name });
-      current = items.find((i) => i.id === current?.parentId);
-    }
-    return path;
-  };
-
-  const path = getPath(folderId !== undefined ? folderId : currentFolder);
+  const path = pathHistory.length > 0 ? pathHistory[pathHistory.length - 1] : [];
 
   // collapse after 5th level
   const maxBeforeCollapse = 5;
